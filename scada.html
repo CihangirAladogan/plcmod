@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SCADA HMI - Smart Manufacturing Line</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0e17;
+        }
+        
+        .mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+        
+        .status-pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .data-stream {
+            animation: dataFlow 1s infinite;
+        }
+        
+        @keyframes dataFlow {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+        }
+        
+        .alarm-critical {
+            animation: alarmBlink 0.5s infinite;
+        }
+        
+        @keyframes alarmBlink {
+            0%, 100% { background-color: rgba(239, 68, 68, 0.3); }
+            50% { background-color: rgba(239, 68, 68, 0.6); }
+        }
+        
+        .gauge-ring {
+            stroke-dasharray: 251.2;
+            stroke-dashoffset: 251.2;
+            transition: stroke-dashoffset 1s ease-out;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.5);
+            border-radius: 3px;
+        }
+        
+        .machine-card:hover {
+            border-color: rgba(56, 189, 248, 0.5);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+        }
+        
+        .trend-line {
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-100">
+    <!-- Header -->
+    <header class="glass-panel border-b border-cyan-500/30 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-industry text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">SCADA <span class="text-cyan-400">HMI</span></h1>
+                    <p class="text-xs text-gray-400">Smart Manufacturing Line Control</p>
+                </div>
+            </div>
+            <div class="h-8 w-px bg-gray-700 mx-4"></div>
+            <nav class="flex gap-2">
+                <button onclick="showTab('dashboard')" id="tab-dashboard" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+                    <i class="fas fa-th-large mr-2"></i>Dashboard
+                </button>
+                <button onclick="showTab('sensors')" id="tab-sensors" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-gray-800">
+                    <i class="fas fa-chart-line mr-2"></i>Sensor Trends
+                </button>
+                <button onclick="showTab('alarms')" id="tab-alarms" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-gray-800">
+                    <i class="fas fa-bell mr-2"></i>Alarms
+                </button>
+                <button onclick="showTab('performance')" id="tab-performance" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-gray-800">
+                    <i class="fas fa-tachometer-alt mr-2"></i>Performance
+                </button>
+            </nav>
+        </div>
+        <div class="flex items-center gap-6">
+            <div class="flex items-center gap-4 text-sm">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 bg-green-500 rounded-full status-pulse"></span>
+                    <span class="text-gray-400">System Online</span>
+                </div>
+                <div class="mono text-cyan-400" id="live-time">--:--:--</div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button class="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 relative">
+                    <i class="fas fa-bell"></i>
+                    <span class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-xs flex items-center justify-center" id="alarm-badge">3</span>
+                </button>
+                <div class="flex items-center gap-2 pl-3 border-l border-gray-700">
+                    <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-bold">OP</div>
+                    <div class="text-sm">
+                        <p class="font-medium">Operator</p>
+                        <p class="text-xs text-gray-500">Shift A</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="p-6">
+        <!-- Dashboard Tab -->
+        <div id="dashboard-tab" class="tab-content">
+            <!-- Top Stats Row -->
+            <div class="grid grid-cols-5 gap-4 mb-6">
+                <div class="glass-panel rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-400 text-sm">Production Rate</span>
+                        <i class="fas fa-cogs text-cyan-500"></i>
+                    </div>
+                    <div class="mono text-2xl font-bold text-white" id="production-rate">847</div>
+                    <div class="text-xs text-gray-500">units/hour</div>
+                    <div class="mt-2 flex items-center gap-1 text-green-400 text-xs">
+                        <i class="fas fa-arrow-up"></i>
+                        <span>+5.2% from target</span>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-400 text-sm">OEE</span>
+                        <i class="fas fa-chart-pie text-green-500"></i>
+                    </div>
+                    <div class="mono text-2xl font-bold text-white" id="oee-value">87.3%</div>
+                    <div class="text-xs text-gray-500">Overall Equipment Effectiveness</div>
+                    <div class="mt-2 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-green-500 to-emerald-400 rounded-full" style="width: 87.3%"></div>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-400 text-sm">Active Machines</span>
+                        <i class="fas fa-robot text-blue-500"></i>
+                    </div>
+                    <div class="mono text-2xl font-bold text-white"><span id="active-machines">7</span>/8</div>
+                    <div class="text-xs text-gray-500">machines running</div>
+                    <div class="mt-2 flex gap-1">
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-green-500 rounded-sm"></span>
+                        <span class="w-3 h-3 bg-yellow-500 rounded-sm"></span>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-400 text-sm">Quality Rate</span>
+                        <i class="fas fa-check-circle text-purple-500"></i>
+                    </div>
+                    <div class="mono text-2xl font-bold text-white" id="quality-rate">99.2%</div>
+                    <div class="text-xs text-gray-500">pass rate</div>
+                    <div class="mt-2 flex items-center gap-1 text-green-400 text-xs">
+                        <i class="fas fa-check"></i>
+                        <span>Within tolerance</span>
+                    </div>
+                </div>
+                <div class="glass-panel rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-gray-400 text-sm">Active Alarms</span>
+                        <i class="fas fa-exclamation-triangle text-orange-500"></i>
+                    </div>
+                    <div class="mono text-2xl font-bold text-white" id="active-alarms">3</div>
+                    <div class="text-xs text-gray-500">2 warnings, 1 critical</div>
+                    <div class="mt-2 flex items-center gap-2">
+                        <span class="px-2 py-0.5 bg-red-500/20 text-red-400 text-xs rounded">1 CRIT</span>
+                        <span class="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded">2 WARN</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Grid -->
+            <div class="grid grid-cols-12 gap-6">
+                <!-- Machine Status Panel -->
+                <div class="col-span-8">
+                    <div class="glass-panel rounded-xl p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-semibold flex items-center gap-2">
+                                <i class="fas fa-microchip text-cyan-500"></i>
+                                Machine Status Overview
+                            </h2>
+                            <div class="flex items-center gap-4 text-xs">
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-green-500 rounded-full"></span> Running</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-yellow-500 rounded-full"></span> Warning</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-red-500 rounded-full"></span> Fault</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-gray-500 rounded-full"></span> Idle</span>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-4" id="machine-grid">
+                            <!-- Machine cards will be generated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Sensor Panel -->
+                <div class="col-span-4">
+                    <div class="glass-panel rounded-xl p-5 h-full">
+                        <h2 class="text-lg font-semibold flex items-center gap-2 mb-4">
+                            <i class="fas fa-thermometer-half text-orange-500"></i>
+                            Live Sensor Readings
+                        </h2>
+                        <div class="space-y-4" id="sensor-readings">
+                            <!-- Sensor readings will be generated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Production Line Diagram -->
+                <div class="col-span-8">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold flex items-center gap-2 mb-4">
+                            <i class="fas fa-project-diagram text-blue-500"></i>
+                            Production Line Diagram
+                        </h2>
+                        <div class="relative bg-gray-900/50 rounded-xl p-6">
+                            <svg viewBox="0 0 800 200" class="w-full h-48">
+                                <!-- Conveyor Belt -->
+                                <rect x="50" y="90" width="700" height="20" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+                                <line x1="50" y1="100" x2="750" y2="100" stroke="#38bdf8" stroke-width="1" stroke-dasharray="10,5" class="data-stream"/>
+                                
+                                <!-- Stations -->
+                                <g id="station-1" class="cursor-pointer">
+                                    <rect x="80" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="110" y="70" text-anchor="middle" fill="#fff" font-size="10">CNC-01</text>
+                                    <circle cx="110" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-2" class="cursor-pointer">
+                                    <rect x="180" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="210" y="70" text-anchor="middle" fill="#fff" font-size="10">CNC-02</text>
+                                    <circle cx="210" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-3" class="cursor-pointer">
+                                    <rect x="280" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="310" y="70" text-anchor="middle" fill="#fff" font-size="10">WELD-01</text>
+                                    <circle cx="310" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-4" class="cursor-pointer">
+                                    <rect x="380" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#eab308" stroke-width="2"/>
+                                    <text x="410" y="70" text-anchor="middle" fill="#fff" font-size="10">WELD-02</text>
+                                    <circle cx="410" cy="50" r="4" fill="#eab308" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-5" class="cursor-pointer">
+                                    <rect x="480" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="510" y="70" text-anchor="middle" fill="#fff" font-size="10">ASM-01</text>
+                                    <circle cx="510" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-6" class="cursor-pointer">
+                                    <rect x="580" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="610" y="70" text-anchor="middle" fill="#fff" font-size="10">ASM-02</text>
+                                    <circle cx="610" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <g id="station-7" class="cursor-pointer">
+                                    <rect x="680" y="40" width="60" height="50" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="2"/>
+                                    <text x="710" y="70" text-anchor="middle" fill="#fff" font-size="10">QC-01</text>
+                                    <circle cx="710" cy="50" r="4" fill="#22c55e" class="status-pulse"/>
+                                </g>
+                                
+                                <!-- Input/Output -->
+                                <g>
+                                    <rect x="10" y="85" width="40" height="30" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+                                    <text x="30" y="105" text-anchor="middle" fill="#38bdf8" font-size="8">IN</text>
+                                </g>
+                                <g>
+                                    <rect x="750" y="85" width="40" height="30" rx="3" fill="#0f172a" stroke="#22c55e" stroke-width="1"/>
+                                    <text x="770" y="105" text-anchor="middle" fill="#22c55e" font-size="8">OUT</text>
+                                </g>
+                                
+                                <!-- Flow indicators -->
+                                <circle cx="150" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                <circle cx="250" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                <circle cx="350" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                <circle cx="450" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                <circle cx="550" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                <circle cx="650" cy="100" r="5" fill="#38bdf8" class="data-stream"/>
+                                
+                                <!-- Bottom info -->
+                                <text x="110" y="140" text-anchor="middle" fill="#64748b" font-size="9">Machining</text>
+                                <text x="210" y="140" text-anchor="middle" fill="#64748b" font-size="9">Machining</text>
+                                <text x="310" y="140" text-anchor="middle" fill="#64748b" font-size="9">Welding</text>
+                                <text x="410" y="140" text-anchor="middle" fill="#64748b" font-size="9">Welding</text>
+                                <text x="510" y="140" text-anchor="middle" fill="#64748b" font-size="9">Assembly</text>
+                                <text x="610" y="140" text-anchor="middle" fill="#64748b" font-size="9">Assembly</text>
+                                <text x="710" y="140" text-anchor="middle" fill="#64748b" font-size="9">Quality</text>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Alarms -->
+                <div class="col-span-4">
+                    <div class="glass-panel rounded-xl p-5 h-full">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-semibold flex items-center gap-2">
+                                <i class="fas fa-bell text-red-500"></i>
+                                Recent Alarms
+                            </h2>
+                            <button onclick="showTab('alarms')" class="text-cyan-400 text-sm hover:underline">View All</button>
+                        </div>
+                        <div class="space-y-3 max-h-64 overflow-y-auto scrollbar-thin" id="recent-alarms">
+                            <!-- Alarms will be generated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sensors Tab -->
+        <div id="sensors-tab" class="tab-content hidden">
+            <div class="grid grid-cols-2 gap-6">
+                <!-- Temperature Trends -->
+                <div class="glass-panel rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <i class="fas fa-temperature-high text-red-500"></i>
+                            Temperature Trends
+                        </h2>
+                        <select class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1 text-sm">
+                            <option>Last 1 Hour</option>
+                            <option>Last 6 Hours</option>
+                            <option>Last 24 Hours</option>
+                        </select>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="tempChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Vibration Trends -->
+                <div class="glass-panel rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <i class="fas fa-wave-square text-purple-500"></i>
+                            Vibration Analysis
+                        </h2>
+                        <select class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1 text-sm">
+                            <option>Last 1 Hour</option>
+                            <option>Last 6 Hours</option>
+                            <option>Last 24 Hours</option>
+                        </select>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="vibrationChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Pressure Trends -->
+                <div class="glass-panel rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <i class="fas fa-compress-arrows-alt text-blue-500"></i>
+                            Pressure Monitoring
+                        </h2>
+                        <select class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1 text-sm">
+                            <option>Last 1 Hour</option>
+                            <option>Last 6 Hours</option>
+                            <option>Last 24 Hours</option>
+                        </select>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="pressureChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Power Consumption -->
+                <div class="glass-panel rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <i class="fas fa-bolt text-yellow-500"></i>
+                            Power Consumption
+                        </h2>
+                        <select class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1 text-sm">
+                            <option>Last 1 Hour</option>
+                            <option>Last 6 Hours</option>
+                            <option>Last 24 Hours</option>
+                        </select>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="powerChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Real-time Gauges -->
+                <div class="col-span-2 glass-panel rounded-xl p-5">
+                    <h2 class="text-lg font-semibold flex items-center gap-2 mb-6">
+                        <i class="fas fa-tachometer-alt text-cyan-500"></i>
+                        Real-Time Sensor Gauges
+                    </h2>
+                    <div class="grid grid-cols-6 gap-6" id="gauge-container">
+                        <!-- Gauges will be generated by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alarms Tab -->
+        <div id="alarms-tab" class="tab-content hidden">
+            <div class="grid grid-cols-12 gap-6">
+                <!-- Alarm Summary -->
+                <div class="col-span-3">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold mb-4">Alarm Summary</h2>
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between p-3 bg-red-500/10 border border-red-500/30 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-times-circle text-red-500 text-xl"></i>
+                                    <span>Critical</span>
+                                </div>
+                                <span class="mono text-2xl font-bold text-red-400" id="critical-count">1</span>
+                            </div>
+                            <div class="flex items-center justify-between p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-exclamation-triangle text-yellow-500 text-xl"></i>
+                                    <span>Warnings</span>
+                                </div>
+                                <span class="mono text-2xl font-bold text-yellow-400" id="warning-count">2</span>
+                            </div>
+                            <div class="flex items-center justify-between p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-info-circle text-blue-500 text-xl"></i>
+                                    <span>Info</span>
+                                </div>
+                                <span class="mono text-2xl font-bold text-blue-400" id="info-count">5</span>
+                            </div>
+                            <div class="flex items-center justify-between p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-check-circle text-green-500 text-xl"></i>
+                                    <span>Acknowledged</span>
+                                </div>
+                                <span class="mono text-2xl font-bold text-green-400" id="ack-count">12</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="glass-panel rounded-xl p-5 mt-6">
+                        <h2 class="text-lg font-semibold mb-4">Filter Alarms</h2>
+                        <div class="space-y-3">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500">
+                                <span class="text-sm">Critical</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500">
+                                <span class="text-sm">Warnings</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500">
+                                <span class="text-sm">Info</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500">
+                                <span class="text-sm">Show Acknowledged</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alarm List -->
+                <div class="col-span-9">
+                    <div class="glass-panel rounded-xl p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-semibold">Active Alarms</h2>
+                            <div class="flex items-center gap-3">
+                                <button class="px-4 py-2 bg-cyan-500/20 text-cyan-400 rounded-lg text-sm hover:bg-cyan-500/30">
+                                    <i class="fas fa-check-double mr-2"></i>Acknowledge All
+                                </button>
+                                <button class="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg text-sm hover:bg-gray-600">
+                                    <i class="fas fa-download mr-2"></i>Export
+                                </button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead>
+                                    <tr class="text-left text-gray-400 text-sm border-b border-gray-700">
+                                        <th class="pb-3 font-medium">Severity</th>
+                                        <th class="pb-3 font-medium">Timestamp</th>
+                                        <th class="pb-3 font-medium">Source</th>
+                                        <th class="pb-3 font-medium">Description</th>
+                                        <th class="pb-3 font-medium">Value</th>
+                                        <th class="pb-3 font-medium">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="alarm-table-body" class="text-sm">
+                                    <!-- Alarm rows will be generated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Alarm History Chart -->
+                    <div class="glass-panel rounded-xl p-5 mt-6">
+                        <h2 class="text-lg font-semibold mb-4">Alarm Frequency (Last 24 Hours)</h2>
+                        <div class="h-48">
+                            <canvas id="alarmHistoryChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Performance Tab -->
+        <div id="performance-tab" class="tab-content hidden">
+            <div class="grid grid-cols-12 gap-6">
+                <!-- OEE Breakdown -->
+                <div class="col-span-4">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold mb-4">OEE Breakdown</h2>
+                        <div class="flex justify-center mb-6">
+                            <div class="relative">
+                                <svg class="w-48 h-48 transform -rotate-90">
+                                    <circle cx="96" cy="96" r="80" fill="none" stroke="#1e293b" stroke-width="16"/>
+                                    <circle cx="96" cy="96" r="80" fill="none" stroke="url(#oeeGradient)" stroke-width="16" 
+                                        stroke-dasharray="502.4" stroke-dashoffset="63.8" stroke-linecap="round"/>
+                                    <defs>
+                                        <linearGradient id="oeeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                            <stop offset="0%" stop-color="#22c55e"/>
+                                            <stop offset="100%" stop-color="#10b981"/>
+                                        </linearGradient>
+                                    </defs>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center flex-col">
+                                    <span class="mono text-4xl font-bold text-white">87.3%</span>
+                                    <span class="text-gray-400 text-sm">OEE</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-400">Availability</span>
+                                    <span class="mono text-green-400">94.2%</span>
+                                </div>
+                                <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-green-500 rounded-full" style="width: 94.2%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-400">Performance</span>
+                                    <span class="mono text-blue-400">92.8%</span>
+                                </div>
+                                <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-blue-500 rounded-full" style="width: 92.8%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-400">Quality</span>
+                                    <span class="mono text-purple-400">99.2%</span>
+                                </div>
+                                <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-purple-500 rounded-full" style="width: 99.2%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Production Stats -->
+                <div class="col-span-8">
+                    <div class="glass-panel rounded-xl p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-semibold">Production Output</h2>
+                            <div class="flex gap-2">
+                                <button class="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded text-sm">Today</button>
+                                <button class="px-3 py-1 bg-gray-700 text-gray-400 rounded text-sm">Week</button>
+                                <button class="px-3 py-1 bg-gray-700 text-gray-400 rounded text-sm">Month</button>
+                            </div>
+                        </div>
+                        <div class="h-64">
+                            <canvas id="productionChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Machine Performance -->
+                <div class="col-span-12">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold mb-4">Individual Machine Performance</h2>
+                        <div class="grid grid-cols-4 gap-4" id="machine-performance">
+                            <!-- Machine performance cards will be generated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Shift Performance -->
+                <div class="col-span-6">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold mb-4">Shift Performance Comparison</h2>
+                        <div class="h-64">
+                            <canvas id="shiftChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Downtime Analysis -->
+                <div class="col-span-6">
+                    <div class="glass-panel rounded-xl p-5">
+                        <h2 class="text-lg font-semibold mb-4">Downtime Analysis</h2>
+                        <div class="h-64">
+                            <canvas id="downtimeChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Global data stores
+        const machines = [
+            { id: 'CNC-01', name: 'CNC Machine 1', type: 'Machining', status: 'running', temp: 45, vibration: 2.3, load: 78, ip: '192.168.100.101', port: 502 },
+            { id: 'CNC-02', name: 'CNC Machine 2', type: 'Machining', status: 'running', temp: 48, vibration: 2.1, load: 82, ip: '192.168.100.102', port: 503 },
+            { id: 'WELD-01', name: 'Welding Robot 1', type: 'Welding', status: 'running', temp: 62, vibration: 3.5, load: 91, ip: '192.168.100.103', port: 504 },
+            { id: 'WELD-02', name: 'Welding Robot 2', type: 'Welding', status: 'warning', temp: 78, vibration: 5.2, load: 65, ip: '192.168.100.104', port: 505 },
+            { id: 'ASM-01', name: 'Assembly Station 1', type: 'Assembly', status: 'running', temp: 38, vibration: 1.8, load: 85, ip: '192.168.100.105', port: 506 },
+            { id: 'ASM-02', name: 'Assembly Station 2', type: 'Assembly', status: 'running', temp: 42, vibration: 1.5, load: 79, ip: '192.168.100.106', port: 507 },
+            { id: 'QC-01', name: 'Quality Control', type: 'Inspection', status: 'running', temp: 28, vibration: 0.5, load: 70, ip: '192.168.100.107', port: 508 },
+            { id: 'PACK-01', name: 'Packaging Unit', type: 'Packaging', status: 'idle', temp: 25, vibration: 0.2, load: 0, ip: '192.168.100.108', port: 509 }
+        ];
+
+        const alarms = [
+            { severity: 'critical', timestamp: '2024-01-15 14:32:15', source: 'WELD-02', description: 'High temperature warning exceeded threshold', value: '78°C', ack: false },
+            { severity: 'warning', timestamp: '2024-01-15 14:28:42', source: 'WELD-02', description: 'Vibration level above normal', value: '5.2 mm/s', ack: false },
+            { severity: 'warning', timestamp: '2024-01-15 14:15:33', source: 'CNC-02', description: 'Tool wear approaching limit', value: '85%', ack: false },
+            { severity: 'info', timestamp: '2024-01-15 14:00:00', source: 'SYSTEM', description: 'Shift change completed', value: '-', ack: true },
+            { severity: 'info', timestamp: '2024-01-15 13:45:22', source: 'QC-01', description: 'Calibration check passed', value: 'OK', ack: true },
+            { severity: 'info', timestamp: '2024-01-15 13:30:00', source: 'PACK-01', description: 'Batch 1247 completed', value: '500 units', ack: true },
+            { severity: 'warning', timestamp: '2024-01-15 12:55:18', source: 'ASM-01', description: 'Air pressure fluctuation detected', value: '5.8 bar', ack: true },
+            { severity: 'critical', timestamp: '2024-01-15 11:22:45', source: 'CNC-01', description: 'Emergency stop activated', value: '-', ack: true }
+        ];
+
+        const sensors = [
+            { name: 'Zone 1 Temp', value: 45, unit: '°C', min: 0, max: 100, warning: 70, critical: 85 },
+            { name: 'Zone 2 Temp', value: 78, unit: '°C', min: 0, max: 100, warning: 70, critical: 85 },
+            { name: 'Main Pressure', value: 6.2, unit: 'bar', min: 0, max: 10, warning: 7.5, critical: 9 },
+            { name: 'Coolant Flow', value: 12.5, unit: 'L/min', min: 0, max: 20, warning: 5, critical: 3 },
+            { name: 'Humidity', value: 45, unit: '%', min: 0, max: 100, warning: 70, critical: 80 },
+            { name: 'Power Load', value: 156, unit: 'kW', min: 0, max: 250, warning: 200, critical: 230 }
+        ];
+
+        // Initialize dashboard
+        function init() {
+            updateTime();
+            setInterval(updateTime, 1000);
+            
+            renderMachineGrid();
+            renderSensorReadings();
+            renderRecentAlarms();
+            renderAlarmTable();
+            renderGauges();
+            renderMachinePerformance();
+            
+            initCharts();
+            
+            // Fetch real Modbus data immediately
+            fetchModbusData();
+            
+            // Update data every 3 seconds (real Modbus data + simulated machine data)
+            setInterval(simulateLiveData, 3000);
+        }
+
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('live-time').textContent = now.toLocaleTimeString('en-US', { hour12: false });
+        }
+
+        function showTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-cyan-500/20', 'text-cyan-400', 'border', 'border-cyan-500/30');
+                btn.classList.add('text-gray-400');
+            });
+            
+            document.getElementById(`${tabName}-tab`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.add('bg-cyan-500/20', 'text-cyan-400', 'border', 'border-cyan-500/30');
+            activeBtn.classList.remove('text-gray-400');
+        }
+
+        function renderMachineGrid() {
+            const grid = document.getElementById('machine-grid');
+            grid.innerHTML = machines.map(m => `
+                <div class="machine-card bg-gray-800/50 rounded-xl p-4 border border-gray-700 transition-all cursor-pointer hover:border-cyan-500/50">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="font-medium text-white">${m.id}</span>
+                        <span class="w-3 h-3 rounded-full ${getStatusColor(m.status)} ${m.status === 'running' ? 'status-pulse' : ''}"></span>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-3">${m.type}</p>
+                    <div class="space-y-2 text-xs">
+                        <div class="flex justify-between">
+                            <span class="text-gray-500">Temp</span>
+                            <span class="mono ${m.temp > 70 ? 'text-red-400' : 'text-gray-300'}">${m.temp}°C</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-500">Vibration</span>
+                            <span class="mono ${m.vibration > 4 ? 'text-yellow-400' : 'text-gray-300'}">${m.vibration} mm/s</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-500">Load</span>
+                            <span class="mono text-gray-300">${m.load}%</span>
+                        </div>
+                    </div>
+                    <div class="mt-3 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                        <div class="h-full ${m.status === 'running' ? 'bg-green-500' : m.status === 'warning' ? 'bg-yellow-500' : 'bg-gray-500'} rounded-full transition-all" style="width: ${m.load}%"></div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function getStatusColor(status) {
+            const colors = {
+                running: 'bg-green-500',
+                warning: 'bg-yellow-500',
+                fault: 'bg-red-500',
+                idle: 'bg-gray-500'
+            };
+            return colors[status] || 'bg-gray-500';
+        }
+
+        function renderSensorReadings() {
+            const container = document.getElementById('sensor-readings');
+            container.innerHTML = sensors.map(s => {
+                const percentage = (s.value / s.max) * 100;
+                const isWarning = s.value >= s.warning;
+                const isCritical = s.value >= s.critical;
+                const barColor = isCritical ? 'bg-red-500' : isWarning ? 'bg-yellow-500' : 'bg-cyan-500';
+                const textColor = isCritical ? 'text-red-400' : isWarning ? 'text-yellow-400' : 'text-cyan-400';
+                
+                return `
+                    <div class="bg-gray-800/50 rounded-lg p-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm text-gray-400">${s.name}</span>
+                            <span class="mono text-lg font-bold ${textColor}">${s.value}<span class="text-xs text-gray-500 ml-1">${s.unit}</span></span>
+                        </div>
+                        <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                            <div class="h-full ${barColor} rounded-full transition-all data-stream" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRecentAlarms() {
+            const container = document.getElementById('recent-alarms');
+            container.innerHTML = alarms.slice(0, 5).map(a => {
+                const colors = {
+                    critical: { bg: 'bg-red-500/10', border: 'border-red-500/30', icon: 'fa-times-circle', iconColor: 'text-red-500' },
+                    warning: { bg: 'bg-yellow-500/10', border: 'border-yellow-500/30', icon: 'fa-exclamation-triangle', iconColor: 'text-yellow-500' },
+                    info: { bg: 'bg-blue-500/10', border: 'border-blue-500/30', icon: 'fa-info-circle', iconColor: 'text-blue-500' }
+                };
+                const c = colors[a.severity];
+                
+                return `
+                    <div class="p-3 ${c.bg} border ${c.border} rounded-lg ${a.severity === 'critical' && !a.ack ? 'alarm-critical' : ''}">
+                        <div class="flex items-start gap-3">
+                            <i class="fas ${c.icon} ${c.iconColor} mt-0.5"></i>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm text-white truncate">${a.description}</p>
+                                <div class="flex items-center gap-2 mt-1 text-xs text-gray-400">
+                                    <span>${a.source}</span>
+                                    <span>•</span>
+                                    <span>${a.timestamp.split(' ')[1]}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAlarmTable() {
+            const tbody = document.getElementById('alarm-table-body');
+            tbody.innerHTML = alarms.map(a => {
+                const colors = {
+                    critical: { bg: 'bg-red-500/20', text: 'text-red-400', badge: 'bg-red-500' },
+                    warning: { bg: 'bg-yellow-500/20', text: 'text-yellow-400', badge: 'bg-yellow-500' },
+                    info: { bg: 'bg-blue-500/20', text: 'text-blue-400', badge: 'bg-blue-500' }
+                };
+                const c = colors[a.severity];
+                
+                return `
+                    <tr class="border-b border-gray-800 hover:bg-gray-800/50 ${a.severity === 'critical' && !a.ack ? 'alarm-critical' : ''}">
+                        <td class="py-3">
+                            <span class="px-2 py-1 ${c.bg} ${c.text} text-xs rounded-full uppercase font-medium">${a.severity}</span>
+                        </td>
+                        <td class="py-3 mono text-gray-400">${a.timestamp}</td>
+                        <td class="py-3 font-medium">${a.source}</td>
+                        <td class="py-3 text-gray-300">${a.description}</td>
+                        <td class="py-3 mono ${c.text}">${a.value}</td>
+                        <td class="py-3">
+                            ${!a.ack ? `
+                                <button class="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded text-xs hover:bg-cyan-500/30">ACK</button>
+                            ` : `
+                                <span class="text-green-500 text-xs"><i class="fas fa-check mr-1"></i>ACK'd</span>
+                            `}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderGauges() {
+            const container = document.getElementById('gauge-container');
+            // Use real sensor data if available, otherwise use defaults
+            const gaugeData = [
+                { name: 'Zone 1 Temp', value: sensors[0] ? sensors[0].value : 45, max: 100, unit: '°C', color: '#22c55e' },
+                { name: 'Zone 2 Temp', value: sensors[1] ? sensors[1].value : 78, max: 100, unit: '°C', color: '#eab308' },
+                { name: 'Pressure', value: sensors[2] ? sensors[2].value : 6.2, max: 10, unit: 'bar', color: '#3b82f6' },
+                { name: 'Flow Rate', value: sensors[3] ? sensors[3].value : 12.5, max: 20, unit: 'L/min', color: '#8b5cf6' },
+                { name: 'Humidity', value: sensors[4] ? sensors[4].value : 45, max: 100, unit: '%', color: '#06b6d4' },
+                { name: 'Power', value: sensors[5] ? sensors[5].value : 156, max: 250, unit: 'kW', color: '#f59e0b' }
+            ];
+            
+            container.innerHTML = gaugeData.map(g => {
+                const percentage = (g.value / g.max) * 100;
+                const circumference = 2 * Math.PI * 40;
+                const offset = circumference - (percentage / 100) * circumference;
+                
+                return `
+                    <div class="text-center">
+                        <svg class="w-24 h-24 mx-auto transform -rotate-90" viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r="40" fill="none" stroke="#1e293b" stroke-width="8"/>
+                            <circle cx="50" cy="50" r="40" fill="none" stroke="${g.color}" stroke-width="8" 
+                                stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" stroke-linecap="round" class="transition-all duration-1000"/>
+                        </svg>
+                        <div class="relative -mt-16 mb-4">
+                            <span class="mono text-xl font-bold text-white">${g.value}</span>
+                            <span class="text-xs text-gray-500">${g.unit}</span>
+                        </div>
+                        <p class="text-sm text-gray-400">${g.name}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderMachinePerformance() {
+            const container = document.getElementById('machine-performance');
+            container.innerHTML = machines.slice(0, 8).map(m => {
+                const efficiency = Math.floor(Math.random() * 15 + 80);
+                const uptime = Math.floor(Math.random() * 5 + 95);
+                
+                return `
+                    <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="font-medium">${m.id}</span>
+                            <span class="w-2 h-2 rounded-full ${getStatusColor(m.status)}"></span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 text-center">
+                            <div>
+                                <div class="mono text-2xl font-bold text-green-400">${efficiency}%</div>
+                                <div class="text-xs text-gray-500">Efficiency</div>
+                            </div>
+                            <div>
+                                <div class="mono text-2xl font-bold text-blue-400">${uptime}%</div>
+                                <div class="text-xs text-gray-500">Uptime</div>
+                            </div>
+                        </div>
+                        <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+                            <div class="text-center p-2 bg-gray-900/50 rounded">
+                                <div class="text-gray-400">Cycles</div>
+                                <div class="mono text-white">${Math.floor(Math.random() * 500 + 1000)}</div>
+                            </div>
+                            <div class="text-center p-2 bg-gray-900/50 rounded">
+                                <div class="text-gray-400">Parts/Hr</div>
+                                <div class="mono text-white">${Math.floor(Math.random() * 50 + 100)}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Chart.js configurations
+        let tempChart, vibrationChart, pressureChart, powerChart, productionChart, shiftChart, downtimeChart, alarmHistoryChart;
+
+        function initCharts() {
+            const chartDefaults = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#9ca3af', font: { size: 11 } }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(75, 85, 99, 0.3)' },
+                        ticks: { color: '#9ca3af' }
+                    },
+                    y: {
+                        grid: { color: 'rgba(75, 85, 99, 0.3)' },
+                        ticks: { color: '#9ca3af' }
+                    }
+                }
+            };
+
+            const timeLabels = Array.from({length: 12}, (_, i) => `${String(i * 5).padStart(2, '0')}:00`);
+
+            // Temperature Chart
+            tempChart = new Chart(document.getElementById('tempChart'), {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [
+                        { label: 'Zone 1', data: generateRandomData(12, 40, 50), borderColor: '#22c55e', backgroundColor: 'rgba(34, 197, 94, 0.1)', fill: true, tension: 0.4 },
+                        { label: 'Zone 2', data: generateRandomData(12, 70, 80), borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', fill: true, tension: 0.4 },
+                        { label: 'Ambient', data: generateRandomData(12, 22, 26), borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', fill: true, tension: 0.4 }
+                    ]
+                },
+                options: { ...chartDefaults }
+            });
+
+            // Vibration Chart
+            vibrationChart = new Chart(document.getElementById('vibrationChart'), {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [
+                        { label: 'CNC-01', data: generateRandomData(12, 1.5, 3), borderColor: '#8b5cf6', tension: 0.4 },
+                        { label: 'WELD-02', data: generateRandomData(12, 4, 6), borderColor: '#f59e0b', tension: 0.4 },
+                        { label: 'ASM-01', data: generateRandomData(12, 1, 2), borderColor: '#06b6d4', tension: 0.4 }
+                    ]
+                },
+                options: { ...chartDefaults }
+            });
+
+            // Pressure Chart
+            pressureChart = new Chart(document.getElementById('pressureChart'), {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [
+                        { label: 'Main Line', data: generateRandomData(12, 5.8, 6.5), borderColor: '#3b82f6', fill: true, backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.4 },
+                        { label: 'Secondary', data: generateRandomData(12, 4, 4.5), borderColor: '#10b981', fill: true, backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4 }
+                    ]
+                },
+                options: { ...chartDefaults }
+            });
+
+            // Power Chart
+            powerChart = new Chart(document.getElementById('powerChart'), {
+                type: 'bar',
+                data: {
+                    labels: timeLabels,
+                    datasets: [
+                        { label: 'Power Consumption (kW)', data: generateRandomData(12, 120, 180), backgroundColor: 'rgba(245, 158, 11, 0.7)', borderColor: '#f59e0b', borderWidth: 1 }
+                    ]
+                },
+                options: { ...chartDefaults }
+            });
+
+            // Production Chart
+            productionChart = new Chart(document.getElementById('productionChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'],
+                    datasets: [
+                        { label: 'Target', data: [400, 400, 400, 400, 400, 400, 400, 400], backgroundColor: 'rgba(59, 130, 246, 0.3)', borderColor: '#3b82f6', borderWidth: 2, borderDash: [5, 5], type: 'line' },
+                        { label: 'Actual', data: [385, 420, 395, 380, 410, 405, 390, 415], backgroundColor: 'rgba(34, 197, 94, 0.7)' }
+                    ]
+                },
+                options: { ...chartDefaults }
+            });
+
+            // Shift Chart
+            shiftChart = new Chart(document.getElementById('shiftChart'), {
+                type: 'radar',
+                data: {
+                    labels: ['Output', 'Quality', 'Efficiency', 'Uptime', 'Safety'],
+                    datasets: [
+                        { label: 'Shift A', data: [85, 92, 88, 95, 100], backgroundColor: 'rgba(34, 197, 94, 0.2)', borderColor: '#22c55e', pointBackgroundColor: '#22c55e' },
+                        { label: 'Shift B', data: [82, 95, 85, 92, 98], backgroundColor: 'rgba(59, 130, 246, 0.2)', borderColor: '#3b82f6', pointBackgroundColor: '#3b82f6' },
+                        { label: 'Shift C', data: [78, 90, 82, 88, 100], backgroundColor: 'rgba(139, 92, 246, 0.2)', borderColor: '#8b5cf6', pointBackgroundColor: '#8b5cf6' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#9ca3af' } } },
+                    scales: {
+                        r: {
+                            grid: { color: 'rgba(75, 85, 99, 0.3)' },
+                            pointLabels: { color: '#9ca3af' },
+                            ticks: { display: false }
+                        }
+                    }
+                }
+            });
+
+            // Downtime Chart
+            downtimeChart = new Chart(document.getElementById('downtimeChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Planned Maintenance', 'Equipment Failure', 'Material Shortage', 'Changeover', 'Other'],
+                    datasets: [{
+                        data: [35, 25, 15, 20, 5],
+                        backgroundColor: ['#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6', '#6b7280'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { color: '#9ca3af', padding: 15 }
+                        }
+                    }
+                }
+            });
+
+            // Alarm History Chart
+            alarmHistoryChart = new Chart(document.getElementById('alarmHistoryChart'), {
+                type: 'bar',
+                data: {
+                    labels: Array.from({length: 24}, (_, i) => `${String(i).padStart(2, '0')}:00`),
+                    datasets: [
+                        { label: 'Critical', data: generateRandomData(24, 0, 2), backgroundColor: '#ef4444' },
+                        { label: 'Warning', data: generateRandomData(24, 0, 5), backgroundColor: '#f59e0b' },
+                        { label: 'Info', data: generateRandomData(24, 0, 8), backgroundColor: '#3b82f6' }
+                    ]
+                },
+                options: {
+                    ...chartDefaults,
+                    scales: {
+                        ...chartDefaults.scales,
+                        x: { ...chartDefaults.scales.x, stacked: true },
+                        y: { ...chartDefaults.scales.y, stacked: true }
+                    }
+                }
+            });
+        }
+
+        function generateRandomData(count, min, max) {
+            return Array.from({length: count}, () => Math.random() * (max - min) + min);
+        }
+
+        // Fetch real Modbus data from Flask server
+        async function fetchModbusData() {
+            try {
+                // Read Input Registers (3x) - Sensor data (from first machine)
+                const sensorResponse = await fetch('/modbus-read', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Source': 'scada-auto'
+                    },
+                    body: 'ip=192.168.100.101&port=502&register=30001&function_code=FC4&count=4&unit_id=1'
+                });
+                
+                const sensorData = await sensorResponse.json();
+                
+                if (sensorData.status === 'success' && sensorData.values && sensorData.values.length >= 4) {
+                    // Update sensors with real Modbus data
+                    // Register 30001: Temperature (value/10 = actual temp)
+                    const temperature = sensorData.values[0] / 10;
+                    if (sensors[0]) sensors[0].value = Math.round(temperature * 10) / 10;
+                    
+                    // Register 30002: Pressure (value/10 = actual pressure)
+                    const pressure = sensorData.values[1] / 10;
+                    if (sensors[2]) sensors[2].value = Math.round(pressure * 10) / 10;
+                    
+                    // Register 30003: Flow Rate (value/10 = actual flow)
+                    const flowRate = sensorData.values[2] / 10;
+                    if (sensors[3]) sensors[3].value = Math.round(flowRate * 10) / 10;
+                    
+                    // Register 30004: Turbidity (value/10 = actual turbidity)
+                    const turbidity = sensorData.values[3] / 10;
+                    // Use turbidity for Zone 2 Temp (scaled)
+                    if (sensors[1]) sensors[1].value = Math.round((turbidity * 10 + 40) * 10) / 10;
+                    
+                    // Update gauges and sensor readings with new data
+                    renderGauges();
+                    renderSensorReadings();
+                    
+                    console.log('✅ Sensor data updated:', { 
+                        temperature: temperature.toFixed(1) + '°C', 
+                        pressure: pressure.toFixed(1) + 'bar', 
+                        flowRate: flowRate.toFixed(1) + 'L/min', 
+                        turbidity: turbidity.toFixed(1) + 'NTU' 
+                    });
+                }
+                
+                // Read data from each machine's Modbus server (different IPs and ports)
+                const machineIPs = ['192.168.100.101', '192.168.100.102', '192.168.100.103', '192.168.100.104', 
+                                   '192.168.100.105', '192.168.100.106', '192.168.100.107', '192.168.100.108'];
+                const machinePorts = [502, 503, 504, 505, 506, 507, 508, 509];
+                const machineData = [];
+                
+                // Fetch data from each machine in parallel
+                const fetchPromises = machines.map(async (machine, index) => {
+                    if (index >= 8) return null;
+                    
+                    const ip = machineIPs[index];
+                    const port = machinePorts[index];
+                    const coilAddress = index; // Coil address is 0-based (0-7 for machines 1-8)
+                    
+                    try {
+                        // Read Coil (FC1) - Machine status
+                        // Coil addresses: Machine 1 = 0, Machine 2 = 1, etc. (0-based)
+                        // But Modbus register notation uses 1-based, so we add 1 for the register number
+                        const coilResponse = await fetch('/modbus-read', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Source': 'scada-auto'
+                            },
+                            body: `ip=${ip}&port=${port}&register=${coilAddress + 1}&function_code=FC1&count=1&unit_id=1`
+                        });
+                        const coilData = await coilResponse.json();
+                        
+                        // Read Load Register (FC3) - 40030 + index
+                        const loadResponse = await fetch('/modbus-read', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Source': 'scada-auto'
+                            },
+                            body: `ip=${ip}&port=${port}&register=${40030 + index}&function_code=FC3&count=1&unit_id=1`
+                        });
+                        const loadData = await loadResponse.json();
+                        
+                        // Read Temperature Register (FC3) - 40040 + index
+                        const tempResponse = await fetch('/modbus-read', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Source': 'scada-auto'
+                            },
+                            body: `ip=${ip}&port=${port}&register=${40040 + index}&function_code=FC3&count=1&unit_id=1`
+                        });
+                        const tempData = await tempResponse.json();
+                        
+                        // Read Vibration Register (FC3) - 40050 + index
+                        const vibrationResponse = await fetch('/modbus-read', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Source': 'scada-auto'
+                            },
+                            body: `ip=${ip}&port=${port}&register=${40050 + index}&function_code=FC3&count=1&unit_id=1`
+                        });
+                        const vibrationData = await vibrationResponse.json();
+                        
+                        // Debug: Log all responses with full details
+                        console.log(`${machine.id} (${ip}:${port}):`, {
+                            coil: {
+                                status: coilData.status,
+                                values: coilData.values,
+                                register: coilAddress + 1,
+                                address: coilAddress
+                            },
+                            load: {
+                                status: loadData.status,
+                                values: loadData.values,
+                                register: 40030 + index
+                            },
+                            temp: {
+                                status: tempData.status,
+                                values: tempData.values,
+                                register: 40040 + index
+                            },
+                            vibration: {
+                                status: vibrationData.status,
+                                values: vibrationData.values,
+                                register: 40050 + index
+                            }
+                        });
+                        
+                        // Only return data if at least one read was successful
+                        const hasValidData = coilData.status === 'success' || loadData.status === 'success' || 
+                                            tempData.status === 'success' || vibrationData.status === 'success';
+                        
+                        if (!hasValidData) {
+                            console.warn(`All Modbus reads failed for ${machine.id} (${ip}:${port})`);
+                            return null;
+                        }
+                        
+                        // Extract values - handle array responses correctly
+                        // Modbus read_coils returns array starting from the requested address
+                        // For register 2 (coil address 1), Modbus returns array starting at address 1
+                        // So array[0] = coil address 1, array[1] = coil address 2, etc.
+                        // We always want the first element since we're reading from the correct address
+                        let coilValue = null;
+                        if (coilData.status === 'success' && coilData.values) {
+                            if (Array.isArray(coilData.values)) {
+                                // Always use first element - Modbus returns array starting from requested address
+                                coilValue = coilData.values.length > 0 ? coilData.values[0] : null;
+                            } else {
+                                coilValue = coilData.values;
+                            }
+                        }
+                        
+                        const loadValue = loadData.status === 'success' && loadData.values && Array.isArray(loadData.values) && loadData.values.length > 0 
+                            ? loadData.values[0] : (loadData.status === 'success' && loadData.values ? loadData.values : null);
+                        const tempValue = tempData.status === 'success' && tempData.values && Array.isArray(tempData.values) && tempData.values.length > 0 
+                            ? tempData.values[0] : (tempData.status === 'success' && tempData.values ? tempData.values : null);
+                        const vibrationValue = vibrationData.status === 'success' && vibrationData.values && Array.isArray(vibrationData.values) && vibrationData.values.length > 0 
+                            ? vibrationData.values[0] : (vibrationData.status === 'success' && vibrationData.values ? vibrationData.values : null);
+                        
+                        return {
+                            index: index,
+                            coil: coilValue,
+                            load: loadValue,
+                            temp: tempValue,
+                            vibration: vibrationValue
+                        };
+                    } catch (error) {
+                        console.error(`Error fetching data for ${machine.id}:`, error);
+                        return null;
+                    }
+                });
+                
+                const results = await Promise.all(fetchPromises);
+                
+                // Read Discrete Inputs (FC2) - Emergency Stop and Maintenance Mode (from first machine)
+                const discreteResponse = await fetch('/modbus-read', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Source': 'scada-auto'
+                    },
+                    body: 'ip=192.168.100.101&port=502&register=10001&function_code=FC2&count=2&unit_id=1'
+                });
+                const discreteData = await discreteResponse.json();
+                const emergencyStop = discreteData.status === 'success' && discreteData.values ? discreteData.values[0] : 0;
+                const maintenanceMode = discreteData.status === 'success' && discreteData.values ? discreteData.values[1] : 0;
+                
+                // Update each machine with fetched data
+                results.forEach((data) => {
+                    if (data && data.index !== undefined) {
+                        const machine = machines[data.index];
+                        if (!machine) return; // Skip if machine not found
+                        
+                        // Status logic - only update if we have valid coil data
+                        if (data.coil !== null && data.coil !== undefined) {
+                            // Coil value can be 1, 0, true, or false - normalize to boolean
+                            const coilValue = data.coil === 1 || data.coil === true || data.coil === '1';
+                            if (emergencyStop === 1) {
+                                machine.status = 'fault';
+                            } else if (maintenanceMode === 1) {
+                                machine.status = 'idle';
+                            } else if (!coilValue) {
+                                machine.status = 'idle';
+                            } else {
+                                machine.status = 'running';
+                            }
+                        }
+                        
+                        // Load: Use Holding Register value (0-100) - always update if we have data (even if 0)
+                        if (data.load !== undefined && data.load !== null) {
+                            machine.load = Math.min(100, Math.max(0, data.load));
+                        }
+                        
+                        // Temperature: Convert from integer (divide by 10) - always update if we have data (even if 0)
+                        if (data.temp !== undefined && data.temp !== null) {
+                            machine.temp = Math.round((data.temp / 10) * 10) / 10;
+                        }
+                        
+                        // Vibration: Convert from integer (divide by 10) - always update if we have data (even if 0)
+                        if (data.vibration !== undefined && data.vibration !== null) {
+                            machine.vibration = Math.round((data.vibration / 10) * 10) / 10;
+                        }
+                        
+                        // Debug log with expanded rawData
+                        console.log(`Updated ${machine.id}:`, {
+                            status: machine.status,
+                            load: machine.load,
+                            temp: machine.temp,
+                            vibration: machine.vibration,
+                            rawData: {
+                                coil: data.coil,
+                                load: data.load,
+                                temp: data.temp,
+                                vibration: data.vibration,
+                                index: data.index
+                            }
+                        });
+                    } else {
+                        // Log failed data fetch but don't clear existing data
+                        console.warn(`Failed to fetch data for machine index ${data?.index || 'unknown'}`);
+                    }
+                });
+                
+                console.log('✅ All machines updated from Modbus');
+                
+                // Update machine grid with new data
+                renderMachineGrid();
+                
+                console.log('✅ Machine data (status, load, temp, vibration) updated from Modbus');
+                
+            } catch (error) {
+                console.error('Error fetching Modbus data:', error);
+                // Don't clear existing data on error - keep current values
+                // Only update sensors with fallback data
+                simulateLiveDataFallback();
+                // Keep machine data as is - don't clear it
+            }
+        }
+        
+        // Fallback function for simulated data (if Modbus fails)
+        function simulateLiveDataFallback() {
+            sensors.forEach(s => {
+                const delta = (Math.random() - 0.5) * 2;
+                s.value = Math.max(s.min, Math.min(s.max, s.value + delta));
+                s.value = Math.round(s.value * 10) / 10;
+            });
+        }
+        
+        function simulateLiveData() {
+            // First try to fetch real Modbus data
+            fetchModbusData();
+            
+            // Machine values are now updated from Modbus in fetchModbusData()
+            // Only update production rate and charts here
+            
+            // Update production rate
+            const prodRate = document.getElementById('production-rate');
+            if (prodRate) {
+                prodRate.textContent = Math.floor(Math.random() * 50 + 820);
+            }
+            
+            renderMachineGrid();
+            renderSensorReadings();
+            
+            // Update charts with new data
+            if (tempChart) {
+                tempChart.data.datasets.forEach(dataset => {
+                    dataset.data.shift();
+                    // Use real sensor data if available
+                    let newValue;
+                    if (dataset.label === 'Zone 1') {
+                        newValue = sensors[0] ? sensors[0].value : Math.random() * 10 + 40;
+                    } else if (dataset.label === 'Zone 2') {
+                        newValue = sensors[1] ? sensors[1].value : Math.random() * 10 + 70;
+                    } else {
+                        newValue = Math.random() * 4 + 22;
+                    }
+                    dataset.data.push(newValue);
+                });
+                tempChart.update('none');
+            }
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
